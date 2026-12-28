@@ -104,14 +104,35 @@ def shell(room):
     return parts
 
 
+def ready_made(p, path):
+    """A finished 3D file, such as one from the maker: stood on the floor, centred, and scaled evenly to the width written down."""
+    old = set(bpy.context.scene.objects)
+    bpy.ops.import_scene.gltf(filepath=str(path))
+    new = [o for o in bpy.context.scene.objects if o not in old]
+    bpy.context.view_layer.update()
+    spots = [o.matrix_world @ v.co for o in new if o.type == "MESH" for v in o.data.vertices]
+    if not spots:
+        raise SystemExit(f"{p['id']}: {path.name} holds no shapes")
+    low, high = (Vector(f(v[i] for v in spots) for i in range(3)) for f in (min, max))
+    k = p["size"][0] / max(high.x - low.x, 1e-6)      # evenly: stretching one side to fit would hide a wrong size
+    move = Matrix.Scale(k, 4) @ Matrix.Translation((-(low.x + high.x) / 2, -(low.y + high.y) / 2, -low.z))
+    for ob in new:
+        if ob.type in ("CAMERA", "LIGHT"):
+            bpy.data.objects.remove(ob)
+        elif ob.parent is None:
+            ob.matrix_world = move @ ob.matrix_world
+
+
 def build_piece(p, folder, z):
     path = (folder / p["model"]).resolve() if p.get("model") else None
     before = set(bpy.context.scene.objects)
     if path is None:
         kit.box(p["id"], p["size"], (0, 0, 0), kit.paint("#9a958c"), 0.01)       # a plain block until there is a model
+    elif not path.exists():
+        raise SystemExit(f"{p['id']}: there is no model at {path}")
+    elif path.suffix.lower() in (".glb", ".gltf"):
+        ready_made(p, path)
     else:
-        if not path.exists():
-            raise SystemExit(f"{p['id']}: there is no model at {path}")
         spec = importlib.util.spec_from_file_location("model_" + re.sub(r"\W", "_", p["id"]), path)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
@@ -141,7 +162,7 @@ def build_piece(p, folder, z):
         made.append(ob)
     for ob in made:
         if ob.parent is None:
-            ob.matrix_world = place @ ob.matrix_basis
+            ob.matrix_world = place @ ob.matrix_basis if ob.type == "LIGHT" else place @ ob.matrix_world
     return made, low, high, triangles
 
 

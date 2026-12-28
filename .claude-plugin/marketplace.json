@@ -1,0 +1,14 @@
+{
+  "name": "floor-is-lava",
+  "owner": {"name": "noppanit"},
+  "metadata": {"description": "Real furniture in real rooms, at real size"},
+  "plugins": [
+    {
+      "name": "floor-is-lava",
+      "description": "Checks that furniture fits your room, then renders it photorealistically with Blender and lets you walk through it.",
+      "source": "./",
+      "strict": false,
+      "skills": ["./"]
+    }
+  ]
+}

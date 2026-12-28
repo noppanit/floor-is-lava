@@ -1,60 +1,102 @@
-# The floor is lava
+<h1 align="center">The floor is lava</h1>
 
-A skill for AI coding agents such as Claude Code. Give it your room's measurements and a piece of furniture. It checks that the
-furniture fits, builds it at real size, and renders the room photorealistically. You can also walk through it in your browser.
+<p align="center"><b>See real furniture in your real room, at real size, before you buy it.</b><br>
+A skill for Claude Code and other AI agents.</p>
 
-**Nothing floats. Nothing sinks.** Every piece must stand properly on something before a long render is allowed to start.
+<p align="center">
+<a href="https://github.com/noppanit/floor-is-lava/actions/workflows/tests.yml"><img alt="Tests" src="https://github.com/noppanit/floor-is-lava/actions/workflows/tests.yml/badge.svg"></a>
+<a href="https://github.com/noppanit/floor-is-lava/actions/workflows/blender.yml"><img alt="Blender" src="https://github.com/noppanit/floor-is-lava/actions/workflows/blender.yml/badge.svg"></a>
+<a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/github/license/noppanit/floor-is-lava?color=e2572b"></a>
+<img alt="Python 3.9 or newer" src="https://img.shields.io/badge/python-3.9+-3a332c">
+<img alt="Blender 5 or newer" src="https://img.shields.io/badge/blender-5+-3a332c">
+<a href="SKILL.md"><img alt="Instructions under 1,500 tokens" src="https://img.shields.io/badge/instructions-under_1,500_tokens-3a332c"></a>
+</p>
 
-![The demo room, made up for this project](examples/demo/demo.jpg)
+![A sofa, round table, rug, lamp and picture in morning light. The room is made up for this project.](examples/demo/demo.jpg)
+
+Tell your agent the size of your room and what you want to put in it. It checks that everything fits, builds each piece at its real
+size, renders the room photorealistically, and gives you a page where you can walk around in it.
+
+**Nothing floats. Nothing sinks.** Every piece must stand properly on something before a long render may start.
+
+| It fits | Lava! |
+|---|---|
+| ![Floor plan where everything fits](examples/demo/plan.svg) | ![Floor plan with the overlapping sofa and table and the blocked door in orange](examples/demo/lava.svg) |
+| `SAFE: 6 pieces fit.` | `sofa and coffee-table overlap by 38 cm`<br>`the door in the south wall is blocked` |
 
 ## Install
 
-You need Python 3.9 or newer and [Blender](https://www.blender.org/download/) 5.0 or newer. It was made and tested with Blender 5.3 on an Apple silicon Mac.
+You need Python 3.9 or newer. For pictures you also need [Blender](https://www.blender.org/download/) 5.0 or newer. The fit check and floor plan work without it.
+
+**In Claude Code**, type:
+
+```
+/plugin marketplace add noppanit/floor-is-lava
+/plugin install floor-is-lava@floor-is-lava
+```
+
+**Or copy it by hand**, for Claude Code or any agent that reads `SKILL.md` files:
 
 ```bash
 git clone https://github.com/noppanit/floor-is-lava ~/.claude/skills/floor-is-lava
 ```
 
-Then ask your agent something like: *"My living room is 5.2 by 4.4 m with a 2.6 m wide window on the east wall. Will a 2.2 m sofa and
-a 1.6 m sideboard fit? Show me."*
+## Use it
 
-## Try it without an agent
+Just ask:
+
+> My living room is 5.2 by 4.4 m and 2.6 m high, with a door in one corner. Will a 2.2 m sofa and a 1.6 m sideboard fit? Show me.
+
+> Here is a link to a cabinet I like. Put it next to the window.
+
+> Why does my 3D room look like a video game?
+
+## Or run it yourself
 
 ```bash
-python3 scripts/lava.py check   examples/demo/room.json   # does it all fit? under a second, no Blender
-python3 scripts/lava.py preview examples/demo/room.json   # one rough sheet with every camera
-python3 scripts/lava.py stills  examples/demo/room.json   # finished pictures
-python3 scripts/lava.py walk    examples/demo/room.json   # bake the light into a page
-python3 scripts/lava.py view    examples/demo/room.json   # and walk around in it
+python3 scripts/lava.py new my-room --size 5.2 4.4 2.6     # width, depth and height in metres
 ```
 
-When something is wrong, it says so in plain words:
+| Command | What you get | Needs Blender |
+|---|---|---|
+| `new` | A folder with a room file to fill in | |
+| `plan` | A floor plan, with problems in orange | |
+| `check` | What does not fit, in plain words | |
+| `models` | Proof that each 3D model has the right size and stands on the floor | yes |
+| `preview` | One rough sheet with every camera | yes |
+| `stills` | Finished pictures. Carries on where it stopped | yes |
+| `walk` | A page with the light baked in | yes |
+| `view` | Opens that page on your computer | |
 
-```
-LAVA! Fix the room file before rendering:
-- sofa goes 30 cm through a wall
-- the door in the south wall is blocked or cannot be reached: a person needs 60 cm
-```
+Every command except `new` takes a room file. Try them on the demo: `python3 scripts/lava.py plan examples/demo/room.json`
 
-## Made to use few tokens
+The [room file](references/room-file.md) is a short list of sizes and positions. Furniture is a small Python file made from ready
+shapes and materials, or a finished `.glb` file from the maker.
 
-It came out of a long project in which almost all tokens went on rereading a growing conversation, not on the 3D work. So the
-instructions are short, details load only when needed, one command does each step and prints a line or two, and the project's
-state lives in small files, so every step can start in a fresh session. How much this saves has not been measured yet.
+## What is inside
+
+- **[SKILL.md](SKILL.md)**: the steps an agent follows
+- **[When it looks fake](references/faults.md)**: what you see, why, and how to fix it
+- **[Techniques](references/techniques.md)**: light, materials, shape and camera
+
+It is made to use few tokens. The instructions are short, details load only when a step needs them, and each command prints a line
+or two. The state lives in small files, so every step can start in a fresh session. How much this saves has not been measured yet.
 
 ## Limits
 
 - Rooms are rectangular, with a flat ceiling.
 - You cannot move furniture in the walk-through. Change the room file and bake again.
-- Baked rooms have no live reflections yet, so metal looks painted in the walk-through. In the finished pictures it is real.
+- The walk-through has no live reflections yet, so metal looks painted there. In the finished pictures it is real.
 - Colours and light are close, not exact. Sizes are only as good as your tape measure.
-- A room file runs the model files it names as Python code. Only render rooms from people you trust.
+- A room file runs the Python models it names. Only render rooms from people you trust.
 - The walk-through page loads three.js from the jsDelivr network.
 
-## Tests
+## Contributing
+
+Ideas, faults and new shapes are welcome. Run the tests first; the last one is skipped if you have no Blender:
 
 ```bash
-python3 tests/test_fit.py
+python3 tests/test_fit.py && python3 tests/test_cli.py && python3 tests/test_blender.py
 ```
 
-Licensed under the [Apache License 2.0](LICENSE).
+[Apache License 2.0](LICENSE)

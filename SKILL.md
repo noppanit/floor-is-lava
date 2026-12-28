@@ -12,20 +12,22 @@ wrong size or a floating chair is the costliest mistake there is: you only see i
 One command runs every step, prints a line or two, and refuses to render a room that does not fit:
 
 ```
-python3 scripts/lava.py check|models|preview|stills|walk|view  path/to/room.json
+python3 scripts/lava.py new  path/to/my-room --size 5.2 4.4 2.6
+python3 scripts/lava.py plan|check|models|preview|stills|walk|view  path/to/my-room/room.json
 ```
 
 (`scripts/` is in this skill's folder.) `examples/demo/` is a complete small room. Copy its shape instead of starting from nothing.
 
 ## Steps
 
-1. **Measure.** Write `room.json` ([format](references/room-file.md)). Take sizes from the person, a tape measure or the
+1. **Measure.** Run `new` once, outside this skill's folder, then fill in `room.json` ([format](references/room-file.md)). Take sizes from the person, a tape measure or the
    product page, never from a photo by eye. Mark each one `exact` or `estimated`. If the room's width, depth, a doorway or a
    window is missing, ask for all missing numbers in one message.
 2. **Check.** `check` takes under a second. It finds pieces that go through walls, overlap, hang in the air, block a door or
    cannot be walked up to. Tell the person what does not fit: that is often the answer they came for, and you may be done.
+   `plan` draws the layout from above in an instant, with problems in orange: show that before modelling anything.
 3. **Model.** Write one small Python file per piece with a `build(size)` function, using the shapes and materials in
-   `scripts/kit.py`. A piece without a model shows as a plain block, so preview early. Then run `models`, which measures the
+   `scripts/kit.py`, or name the maker's own `.glb` file if the person has one. A piece without a model shows as a plain block, so preview early. Then run `models`, which measures the
    real shapes and catches anything that floats, sinks or is the wrong size.
 4. **Preview.** `preview` makes one rough sheet with all cameras. Look at it once, list every fault, fix them together, then
    preview again. If it looks fake, read [faults](references/faults.md).

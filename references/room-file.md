@@ -28,7 +28,7 @@ Light comes in only through windows that face it.
 | `on` | `"floor"` (default), `"wall"`, or the `id` of the piece it stands on |
 | `hang` | height of the underside, for pieces on a wall |
 | `measured` | `"exact"` or `"estimated"`. Required, so nobody mistakes a guess for a measurement |
-| `model` | path of its Python file, from the room file's folder. Leave it out for a plain block |
+| `model` | path from the room file's folder, of a Python file (below) or a finished `.glb`. Leave it out for a plain block |
 | `light` | for lamps: `at` (from the middle of its foot), `kelvin`, `watts` (LED watts) |
 | `under` | ids of pieces this one may tuck under or into, such as chairs under a table |
 | `reach` | `false` if nobody needs to walk up to it |
@@ -41,6 +41,11 @@ Pieces 3 cm high or less, such as rugs, can be walked over.
 as in architectural photography, so walls stay upright. The first camera is also where the walk starts.
 
 `exposure` (in stops, beside `cameras`) replaces the automatic light meter.
+
+## A finished 3D file
+
+A `.glb` is centred, stood on the floor and scaled evenly to the piece's width. If its depth or height is then wrong, `models` says so:
+either the written size or the file is wrong. Its front must face south, towards `-y` in Blender. Check that its licence allows your use.
 
 ## A model file
 
