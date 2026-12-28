@@ -2,6 +2,8 @@
 """One command for every step. It says little on purpose: whatever it prints, an AI agent pays to read.
 
     lava.py new     my-room --size 5.2 4.4 2.6     start a room: width, depth and height in metres
+    lava.py scan    my-room --from scan.glb        reads a phone's 3D scan: size, plan and walls (add --tape-width 5.21 to correct it)
+    lava.py look    my-room --from photos/ a.mov   puts photos and moments from videos on one sheet
     lava.py plan    room.json     draws the floor plan, with anything wrong in orange (no Blender)
     lava.py check   room.json     does everything fit? (under a second, no Blender)
     lava.py models  room.json     are the 3D models the size you wrote down, and do they touch the floor?
@@ -20,6 +22,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -36,7 +39,7 @@ def blender():
 
 
 def start(folder, size):
-    if folder.exists() and any(folder.iterdir()):
+    if folder.exists() and any(f.name != "out" for f in folder.iterdir()):      # `scan` and `look` may have come first
         raise SystemExit(f"{folder} is not empty, so nothing was changed")
     if not size:
         raise SystemExit("Give the room's size: --size width depth height, in metres")
@@ -52,11 +55,83 @@ def start(folder, size):
     print(f"Started {folder / 'room.json'}. Next: add its doors, windows and pieces.")
 
 
+PHOTOS, VIDEOS, CONVERT = {".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff"}, {".mov", ".mp4", ".m4v", ".avi", ".mkv", ".webm"}, {".heic", ".heif"}
+MOST = 24      # pictures on a sheet: more are too small to read
+
+
+def run(script, log, *args):
+    """Run Blender quietly. Prints only what matters; the rest goes to the log."""
+    with log.open("w") as f:
+        code = subprocess.run([blender(), "--background", "--factory-startup", "--python-exit-code", "1", "--python", str(HERE / script),
+                               "--", *map(str, args)], stdout=f, stderr=subprocess.STDOUT).returncode
+    lines = log.read_text(errors="replace").splitlines()
+    said = [l[6:] for l in lines if l.startswith("LAVA: ")]
+    if said:
+        print(*said, sep="\n")
+    if code:
+        wrong = [l for l in lines if re.match(r"(\w+\.)*\w*(Error|Exception)\b", l)][-2:]      # Python's own last word, not the many warnings
+        print("FAILED:", *(wrong or lines[-1:]), f"Full log: {log}", sep="\n")
+        raise SystemExit(1)
+
+
+def private(out):
+    """A folder for pictures of someone's home, which git will not pick up."""
+    out.mkdir(parents=True, exist_ok=True)
+    (out / ".gitignore").write_text("*\n")
+
+
+def scan(args, out):
+    if not args.source or len(args.source) != 1 or not args.source[0].is_file():
+        raise SystemExit("Name one scan file: --from scan.glb")
+    if args.turn % 90:
+        raise SystemExit("--turn must be 90, 180 or 270")
+    private(out)
+    more = ["--part", *args.part] if args.part else []
+    more += [v for name in ("tape_width", "tape_depth", "turn") if getattr(args, name) for v in (f"--{name.replace('_', '-')}", getattr(args, name))]
+    run("capture.py", out / "scan.log", "scan", out, args.source[0].resolve(), *more)
+
+
+def look(args, out):
+    files = sorted(f for s in args.source or [] for f in (s.iterdir() if s.is_dir() else [s]) if not f.name.startswith("."))
+    missing = [str(f) for f in files if not f.exists()]
+    if missing:
+        raise SystemExit(f"Not found: {', '.join(missing)}")
+    films = [f for f in files if f.suffix.lower() in VIDEOS]
+    stills = [f for f in files if f.suffix.lower() in PHOTOS | CONVERT]
+    if not films and not stills:
+        raise SystemExit("Name some photos, videos or a folder of them: --from photos/")
+    left = MOST - (min(len(films) * 6, MOST) if not stills else min(len(films) * 6, MOST // 2))
+    kept = stills[::max(1, -(-len(stills) // left))] if stills else []
+    each = (MOST - len(kept)) // len(films) if films else 0
+    films = films[:MOST] if each else films[:MOST - len(kept)]
+    each = min(max(each, 1), 12)
+    private(out)
+    with tempfile.TemporaryDirectory(dir=out) as held:
+        held, shown = Path(held), []
+        for i, f in enumerate(kept):
+            if f.suffix.lower() in CONVERT:
+                if not shutil.which("sips"):
+                    raise SystemExit(f"{f.name}: save .heic photos as .jpg first")
+                made = held / f"{i}.jpg"
+                subprocess.run(["sips", "-s", "format", "jpeg", str(f), "--out", str(made)], check=True, capture_output=True)
+                f = made
+            shown.append(f.resolve())
+        run("capture.py", out / "look.log", "look", out, *shown, *(f.resolve() for f in films), "--each", each)
+    skipped = len(stills) - len(kept)
+    print(f"{len(kept)} photos and {len(films) * each} moments from {len(films)} videos on one sheet: {out / 'look.jpg'}" + (f" ({skipped} photos left out: at most {MOST} fit)" if skipped else ""))
+    print("These may show someone's home: keep them out of anything published.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("step", choices=("new", "plan", "check", "models", "preview", "stills", "walk", "view"))
+    parser.add_argument("step", choices=("new", "scan", "look", "plan", "check", "models", "preview", "stills", "walk", "view"))
     parser.add_argument("room", type=Path)
     parser.add_argument("--size", type=float, nargs=3, metavar=("WIDTH", "DEPTH", "HEIGHT"), help="for new, in metres")
+    parser.add_argument("--from", dest="source", type=Path, nargs="+", help="for scan and look: the files")
+    parser.add_argument("--tape-width", type=float, help="for scan: the same width by tape measure, in metres")
+    parser.add_argument("--tape-depth", type=float, help="for scan: the same depth by tape measure, in metres")
+    parser.add_argument("--part", type=float, nargs=4, metavar=("LEFT", "RIGHT", "BOTTOM", "TOP"), help="for scan: one room of an open floor, read off scan-plan.png")
+    parser.add_argument("--turn", type=int, default=0, help="for scan: 90, 180 or 270 to choose which wall is north")
     parser.add_argument("--only", help="one camera (stills) or one piece (models)")
     parser.add_argument("--samples", type=int, help="light rays per pixel; default 32 for a preview, 256 for stills, 128 for walk")
     parser.add_argument("--width", type=int, help="picture width; default 480 for a preview, 1600 for stills")
@@ -64,6 +139,9 @@ def main():
     args = parser.parse_args()
     if args.step == "new":
         return start(args.room, args.size)
+    if args.step in ("scan", "look"):
+        folder = args.room.parent if args.room.suffix == ".json" else args.room
+        return {"scan": scan, "look": look}[args.step](args, folder.resolve() / "out")
     data = fit.load(args.room)
     out = args.room.resolve().parent / "out"
     if args.step == "view":
@@ -88,17 +166,8 @@ def main():
         print(f"SAFE: {len(data.get('pieces', []))} pieces fit.", *(f"- {w}" for w in warnings), sep="\n")
         return
     out.mkdir(exist_ok=True)
-    log = out / f"{args.step}.log"
     extra = [v for name in ("only", "samples", "width") if getattr(args, name) is not None for v in (f"--{name}", str(getattr(args, name)))]
-    with log.open("w") as f:
-        code = subprocess.run([blender(), "--background", "--factory-startup", "--python-exit-code", "1", "--python", str(HERE / "studio.py"),
-                               "--", args.step, str(args.room.resolve()), *extra], stdout=f, stderr=subprocess.STDOUT).returncode
-    lines = log.read_text(errors="replace").splitlines()
-    print(*(l[6:] for l in lines if l.startswith("LAVA: ")), sep="\n")
-    if code:
-        wrong = [l for l in lines if re.match(r"(\w+\.)*\w*(Error|Exception)\b", l)][-2:]      # Python's own last word, not the many warnings
-        print("FAILED:", *(wrong or lines[-3:]), f"Full log: {log}", sep="\n")
-        raise SystemExit(1)
+    run("studio.py", out / f"{args.step}.log", args.step, args.room.resolve(), *extra)
 
 
 if __name__ == "__main__":
