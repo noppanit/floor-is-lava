@@ -1,6 +1,6 @@
 ---
 name: floor-is-lava
-description: Put real furniture in a real room at its real size, then make photorealistic pictures and a walk-through of it with Blender and three.js. Use this whenever someone wants to see whether a sofa, table, cabinet, rug, TV or lamp fits their room, shares a product link and asks how it would look at home, wants a room or interior design rendered, gives room measurements or a floor plan and wants it in 3D, or complains that their 3D room looks fake or that furniture floats, sinks or overlaps, even if they never say "Blender" or "render".
+description: Put real furniture in a real room at its real size, then make photorealistic pictures and a walk-through of it with Blender and three.js. Use this whenever someone wants to see whether a sofa, table, cabinet, rug, TV or lamp fits their room, shares a product link and asks how it would look at home, wants a room or interior design rendered, gives room measurements, a floor plan, a phone's LiDAR scan, or photos and videos of a room and wants it in 3D, or complains that their 3D room looks fake or that furniture floats, sinks or overlaps, even if they never say "Blender" or "render".
 compatibility: Python 3.9+ and Blender 5.0 or newer (tested with 5.3). The walk-through page needs a browser with internet access.
 ---
 
@@ -12,6 +12,8 @@ wrong size or a floating chair is the costliest mistake there is: you only see i
 One command runs every step, prints a line or two, and refuses to render a room that does not fit:
 
 ```
+python3 scripts/lava.py scan path/to/my-room --from scan.glb
+python3 scripts/lava.py look path/to/my-room --from photos/ walk.mov
 python3 scripts/lava.py new  path/to/my-room --size 5.2 4.4 2.6
 python3 scripts/lava.py plan|check|models|preview|stills|walk|view  path/to/my-room/room.json
 ```
@@ -20,21 +22,24 @@ python3 scripts/lava.py plan|check|models|preview|stills|walk|view  path/to/my-r
 
 ## Steps
 
-1. **Measure.** Run `new` once, outside this skill's folder, then fill in `room.json` ([format](references/room-file.md)). Take sizes from the person, a tape measure or the
+1. **Gather.** Ask what the person has. A LiDAR scan: `scan` finds the walls and draws the plan and each wall on a metre grid, so
+   read doors and windows off those. Photos or videos: `look` puts them on one sheet, for style and what is there, never for
+   sizes. Neither is needed: a tape measure is enough. [More](references/captures.md)
+2. **Measure.** Run `new` once, outside this skill's folder, then fill in `room.json` ([format](references/room-file.md)). Take sizes from the person, a tape measure, a scan or the
    product page, never from a photo by eye. Mark each one `exact` or `estimated`. If the room's width, depth, a doorway or a
    window is missing, ask for all missing numbers in one message.
-2. **Check.** `check` takes under a second. It finds pieces that go through walls, overlap, hang in the air, block a door or
+3. **Check.** `check` takes under a second. It finds pieces that go through walls, overlap, hang in the air, block a door or
    cannot be walked up to. Tell the person what does not fit: that is often the answer they came for, and you may be done.
    `plan` draws the layout from above in an instant, with problems in orange: show that before modelling anything.
-3. **Model.** Write one small Python file per piece with a `build(size)` function, using the shapes and materials in
+4. **Model.** Write one small Python file per piece with a `build(size)` function, using the shapes and materials in
    `scripts/kit.py`, or name the maker's own `.glb` file if the person has one. A piece without a model shows as a plain block, so preview early. Then run `models`, which measures the
    real shapes and catches anything that floats, sinks or is the wrong size.
-4. **Preview.** `preview` makes one rough sheet with all cameras. Look at it once, list every fault, fix them together, then
+5. **Preview.** `preview` makes one rough sheet with all cameras. Look at it once, list every fault, fix them together, then
    preview again. If it looks fake, read [faults](references/faults.md).
-5. **Render.** `stills` makes the finished pictures. It skips the ones that are up to date, so rerun it after a crash or a change.
-6. **Walk.** `walk` bakes the light into a page and `view` serves it. Open it, walk around, and look at every piece from close by.
+6. **Render.** `stills` makes the finished pictures. It skips the ones that are up to date, so rerun it after a crash or a change.
+7. **Walk.** `walk` bakes the light into a page and `view` serves it. Open it, walk around, and look at every piece from close by.
 
-Stop after the step that answers the question. "Will it fit?" needs step 2, not step 6.
+Stop after the step that answers the question. "Will it fit?" needs step 3, not step 7.
 
 ## Spend few tokens
 
