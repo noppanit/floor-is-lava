@@ -43,11 +43,11 @@ class Command(unittest.TestCase):
         self.assertIn("SAFE", said)
 
     def test_new_never_overwrites(self):
-        (self.dir / "mine.txt").write_text("keep")
+        (self.dir / "room.json").write_text("keep")
         code, said = lava("new", self.dir, "--size", 4, 3, 2.5)
         self.assertNotEqual(code, 0)
         self.assertIn("nothing was changed", said)
-        self.assertEqual([p.name for p in self.dir.iterdir()], ["mine.txt"])
+        self.assertEqual([(p.name, p.read_text()) for p in self.dir.iterdir()], [("room.json", "keep")])
 
     def test_new_refuses_a_size_that_cannot_be(self):
         folder = self.dir / "x"

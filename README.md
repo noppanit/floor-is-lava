@@ -41,11 +41,27 @@ You need Python 3.9 or newer. For pictures you also need [Blender](https://www.b
 git clone https://github.com/noppanit/floor-is-lava ~/.claude/skills/floor-is-lava
 ```
 
+## What to give it
+
+| You have | What it is used for |
+|---|---|
+| A tape measure | Everything. This is enough, and the most accurate |
+| A LiDAR scan from your phone (`.glb`, `.usdz`, `.obj` or `.ply`) | Finds the walls and their sizes. Check one wall with a tape and it corrects the rest |
+| Photos and videos of the room | Colours, style and what is already there. Not sizes |
+| A product link, or its size | The furniture |
+| The maker's own `.glb` file | The exact shape, with no modelling |
+
+![A scan of the made-up room, straightened and drawn from above on a metre grid](examples/demo/scan.jpg)
+
+Scans, photos and videos stay on your computer, except for what your agent opens to look at. The sheets made from them are kept out of git.
+
 ## Use it
 
 Just ask:
 
 > My living room is 5.2 by 4.4 m and 2.6 m high, with a door in one corner. Will a 2.2 m sofa and a 1.6 m sideboard fit? Show me.
+
+> Here is a scan of my living room from my phone, and some photos. The long wall is 5.20 m by tape measure.
 
 > Here is a link to a cabinet I like. Put it next to the window.
 
@@ -60,6 +76,8 @@ python3 scripts/lava.py new my-room --size 5.2 4.4 2.6     # width, depth and he
 | Command | What you get | Needs Blender |
 |---|---|---|
 | `new` | A folder with a room file to fill in | |
+| `scan` | The room's size, plan and walls, from a phone's 3D scan | yes |
+| `look` | One sheet of your photos and moments from your videos | yes |
 | `plan` | A floor plan, with problems in orange | |
 | `check` | What does not fit, in plain words | |
 | `models` | Proof that each 3D model has the right size and stands on the floor | yes |
@@ -68,7 +86,7 @@ python3 scripts/lava.py new my-room --size 5.2 4.4 2.6     # width, depth and he
 | `walk` | A page with the light baked in | yes |
 | `view` | Opens that page on your computer | |
 
-Every command except `new` takes a room file. Try them on the demo: `python3 scripts/lava.py plan examples/demo/room.json`
+`new`, `scan` and `look` take a folder, and the others a room file. Try them on the demo: `python3 scripts/lava.py plan examples/demo/room.json`
 
 The [room file](references/room-file.md) is a short list of sizes and positions. Furniture is a small Python file made from ready
 shapes and materials, or a finished `.glb` file from the maker.
@@ -84,7 +102,9 @@ or two. The state lives in small files, so every step can start in a fresh sessi
 
 ## Limits
 
-- Rooms are rectangular, with a flat ceiling.
+- Rooms are rectangular, with a flat ceiling. In an open floor plan, pick one part of the scan.
+- A scan gives the sizes. The furniture in it is not turned into models.
+- iPhone photos (`.heic`) are read on a Mac. Elsewhere, save them as `.jpg` first.
 - You cannot move furniture in the walk-through. Change the room file and bake again.
 - The walk-through has no live reflections yet, so metal looks painted there. In the finished pictures it is real.
 - Colours and light are close, not exact. Sizes are only as good as your tape measure.
@@ -93,10 +113,10 @@ or two. The state lives in small files, so every step can start in a fresh sessi
 
 ## Contributing
 
-Ideas, faults and new shapes are welcome. Run the tests first; the last one is skipped if you have no Blender:
+Ideas, faults and new shapes are welcome. Run the tests first; the last two are skipped if you have no Blender:
 
 ```bash
-python3 tests/test_fit.py && python3 tests/test_cli.py && python3 tests/test_blender.py
+python3 tests/test_fit.py && python3 tests/test_cli.py && python3 tests/test_blender.py && python3 tests/test_capture.py
 ```
 
 [Apache License 2.0](LICENSE)
