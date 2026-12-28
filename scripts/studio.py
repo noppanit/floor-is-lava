@@ -337,6 +337,8 @@ def denoise(image, path, exposure):
     """Clean a baked picture and give it the film curve, so the page shows it as it is."""
     scene, post = bpy.context.scene, bpy.data.scenes.new("Post")
     look(post, exposure)
+    post.render.engine, post.cycles.samples, post.cycles.device = "CYCLES", 1, "CPU"       # nothing here may need a graphics card:
+    post.render.compositor_device = post.render.compositor_denoise_device = "CPU"      # servers have none
     post.render.resolution_x, post.render.resolution_y = image.size
     post.render.image_settings.file_format, post.render.image_settings.quality = "JPEG", 90
     post.render.filepath, post.render.use_stamp = str(path), False
