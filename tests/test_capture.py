@@ -106,8 +106,16 @@ class Scan(unittest.TestCase):
         self.assertEqual(lava("new", self.dir / "home", "--size", *found["size"])[0], 0)       # a scan may come before `new`
 
     def test_another_wall_can_be_north_and_a_part_can_be_chosen(self):
-        self.near(self.scan("--turn", 90)[2]["size"], (2.94, 3.92, 2.45))
+        self.scan()
         self.near(self.scan("--part", 0.1, 2, 0, 3)[2]["size"], (2, 2.94, 2.45))
+        self.near(self.scan("--turn", 90)[2]["size"], (2.94, 3.92, 2.45))
+
+    def test_part_keeps_the_turn_of_the_plan_it_was_read_off(self):
+        self.scan("--turn", 90)
+        code, said, found = self.scan("--part", 0, 3, 0, 4)
+        self.assertEqual((code, found["plan"]["turn"]), (0, 90), said)
+        self.near(found["size"][:2], self.scan("--part", 0, 3, 0, 4, "--turn", 90)[2]["size"][:2])
+        self.assertIn("--turn 90", lava("scan", self.dir / "home", "--from", self.dir / "scan.glb", "--part", 0, 3, 0, 4, "--turn", 180)[1])
 
     def test_both_tapes_are_kept_exactly(self):
         found = self.scan("--tape-width", 4, "--tape-depth", 3.06)[2]
@@ -127,10 +135,10 @@ bpy.ops.wm.ply_export(filepath=out + '/glass.ply')
         if found["size"][0] < 4.9:
             self.assertIn("CHECK", said)
             self.assertAlmostEqual(found["fainter_beyond"]["x"][-1], 5, delta=0.03)
-        code, said = lava("scan", self.dir / "glass", "--from", self.dir / "glass.ply", "--part", 0, 5.1, 0, 4)
+        code, said = lava("scan", self.dir / "ply", "--from", self.dir / "glass.ply", "--part", 0, 5.1, 0, 4)
         self.assertEqual(code, 0, said)
-        self.near(json.loads((self.dir / "glass/out/scan.json").read_text())["size"][:2], (4.99, 3.99))
-        self.assertTrue((self.dir / "glass/out/scan-part.png").exists())
+        self.near(json.loads((self.dir / "ply/out/scan.json").read_text())["size"][:2], (4.99, 3.99))
+        self.assertTrue((self.dir / "ply/out/scan-part.png").exists())
 
     def test_a_scan_that_shows_one_side_poorly(self):
         blend(HEAD + """
@@ -191,6 +199,8 @@ class Look(unittest.TestCase):
         self.assertIn("24 of 25 photos", said)
         self.assertIn("00.png could not be read", said)
         self.assertEqual((self.dir / "kept/out/moment.png").read_text(), "mine")
+        shutil.copy(self.dir / "a.png", self.dir / "kept/one.png")
+        self.assertIn("1 of 1 photos", lava("look", self.dir / "kept", "--from", self.dir / "kept")[1], "its own sheet is not a photo")
 
     def test_nothing_to_look_at(self):
         (self.dir / "empty").mkdir(exist_ok=True)

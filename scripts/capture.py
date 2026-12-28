@@ -227,6 +227,14 @@ class Sheet:
 
 def read_scan(args, out, held):
     obs = bring_in(args.source[0])
+    note, source = out / "scan.json", args.source[0]
+    plan = json.loads(note.read_text()).get("plan", {}) if args.part and note.exists() else {}      # the plan that --part was read off
+    if plan and plan["scan"] != source.name:
+        raise SystemExit(f"scan-plan.png shows {plan['scan']}, not {source.name}. Run scan without --part first")
+    if args.turn is None:
+        args.turn = plan.get("turn", 0)
+    elif plan and (args.turn - plan["turn"]) % 360:
+        raise SystemExit(f"scan-plan.png was made with --turn {plan['turn']}. Use the same, or make a new plan without --part first")
     floor, height, turn, walls, faint = understand(*(found := surfaces(obs)))
     if args.turn:
         turn += math.radians(args.turn)
@@ -234,8 +242,8 @@ def read_scan(args, out, held):
             walls = [walls[1], [-w for w in reversed(walls[0])]]
             faint = [faint[1], [[-w for w in side] for side in reversed(faint[0])]]
     x0, x1, y0, y1 = walls[0][0], walls[0][-1], walls[1][0], walls[1][-1]
-    corner, note = (x0, y0), out / "scan.json"
-    before = json.loads(note.read_text()).get("plan_scale", [1, 1]) if note.exists() else [1, 1]      # the plan's grid may have been corrected by a tape
+    corner = x0, y0
+    before = plan.get("scale", [1, 1])      # the plan's grid may have been corrected by a tape
     if args.part:      # one room of an open floor, read off the plan; a wall close to what was read is used exactly
         typed = []
 
@@ -296,7 +304,7 @@ def read_scan(args, out, held):
     inner = [[shown(v, k) for v in walls[k] if a + 0.1 < v < b - 0.1] for k, a, b in ((0, x0, x1), (1, y0, y1))]
     outer = [[]] * 2 if args.part else [sorted({shown(v, k) for side in faint[k] for v in side if v < a - 0.1 or v > b + 0.1}) for k, a, b in ((0, x0, x1), (1, y0, y1))]
     note.write_text(json.dumps({"size": [round(w, 2), round(d, 2), round(h, 2) if h else None], "tape_checked": [n for n, v in (("width", args.tape_width), ("depth", args.tape_depth)) if v],
-                                "scale": [round(v, 4) for v in (sx, sy, usual)], "plan_scale": before if args.part else [sx, sy], "turned": round(math.degrees(turn), 1),
+                                "scale": [round(v, 4) for v in (sx, sy, usual)], "plan": plan if args.part else {"scan": source.name, "turn": args.turn, "scale": [sx, sy]}, "turned": round(math.degrees(turn), 1),
                                 "other_upright_surfaces": {"x": inner[0], "y": inner[1]}, "fainter_beyond": {"x": outer[0], "y": outer[1]}}, indent=1) + "\n")
     say(f"{w:.2f} by {d:.2f} m between the {'chosen' if args.part else 'outermost clear'} walls, {f'{h:.2f} m high' if h else 'ceiling not in the scan'}"
         + (f", corrected by {(usual - 1) * 100:+.1f}% from the tape." if known else ". Not checked with a tape yet: --tape-width or --tape-depth."))
@@ -416,7 +424,7 @@ def main():
     parser.add_argument("--tape-depth", type=float)
     parser.add_argument("--each", type=int, default=6)
     parser.add_argument("--part", type=float, nargs=4)
-    parser.add_argument("--turn", type=int, default=0)
+    parser.add_argument("--turn", type=int, default=None)
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
     for ob in list(bpy.data.objects):
         bpy.data.objects.remove(ob)
@@ -433,7 +441,12 @@ def main():
                 except (SystemExit, RuntimeError):
                     say(f"{f.name} could not be read and was left out")
         for f in films:
-            shown += moments(f, tall, args.each, args.held)
+            try:
+                shown += moments(f, tall, args.each, args.held)
+            except (SystemExit, RuntimeError):
+                say(f"{f.name} could not be read and was left out")
+        if not shown:
+            raise SystemExit("None of these files could be read")
         collage(shown, args.out / "look.jpg")
 
 

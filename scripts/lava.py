@@ -85,17 +85,17 @@ def private(out):
 def scan(args, out):
     if not args.source or len(args.source) != 1 or not args.source[0].is_file():
         raise SystemExit("Name one scan file: --from scan.glb")
-    if args.turn % 90:
+    if (args.turn or 0) % 90:
         raise SystemExit("--turn must be 90, 180 or 270")
     private(out)
     more = ["--part", *args.part] if args.part else []
-    more += [v for name in ("tape_width", "tape_depth", "turn") if getattr(args, name) for v in (f"--{name.replace('_', '-')}", getattr(args, name))]
+    more += [v for name in ("tape_width", "tape_depth", "turn") if getattr(args, name) is not None for v in (f"--{name.replace('_', '-')}", getattr(args, name))]
     with tempfile.TemporaryDirectory(dir=out) as held:
         run("capture.py", out / "scan.log", "scan", out, held, args.source[0].resolve(), *more)
 
 
 def look(args, out):
-    files = sorted(f for s in args.source or [] for f in (s.rglob("*") if s.is_dir() else [s]) if not f.name.startswith("."))
+    files = sorted(f for s in args.source or [] for f in (s.rglob("*") if s.is_dir() else [s]) if not f.name.startswith(".") and out not in f.resolve().parents)      # not its own earlier sheet
     missing = [str(f) for f in files if not f.exists()]
     if missing:
         raise SystemExit(f"Not found: {', '.join(missing)}")
@@ -135,7 +135,7 @@ def main():
     parser.add_argument("--tape-width", type=float, help="for scan: the same width by tape measure, in metres")
     parser.add_argument("--tape-depth", type=float, help="for scan: the same depth by tape measure, in metres")
     parser.add_argument("--part", type=float, nargs=4, metavar=("LEFT", "RIGHT", "BOTTOM", "TOP"), help="for scan: one room of an open floor, read off scan-plan.png")
-    parser.add_argument("--turn", type=int, default=0, help="for scan: 90, 180 or 270 to choose which wall is north")
+    parser.add_argument("--turn", type=int, default=None, help="for scan: 90, 180 or 270 to choose which wall is north")
     parser.add_argument("--only", help="one camera (stills) or one piece (models)")
     parser.add_argument("--samples", type=int, help="light rays per pixel; default 32 for a preview, 256 for stills, 128 for walk")
     parser.add_argument("--width", type=int, help="picture width; default 480 for a preview, 1600 for stills")

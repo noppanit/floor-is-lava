@@ -21,7 +21,7 @@ Then:
 1. **Look at the plan first.** An open floor or a hallway makes the box larger than the room. Give the part you want with
    `--part left right bottom top`, read off the grid. Within 20 cm of a real wall is close enough: it uses the wall it found.
    A line that starts with `CHECK` means a fainter surface lies further out. That may be the real wall, mostly hidden by glass or
-   furniture: look for it on the plan, and choose it with `--part`. The numbers always come from `scan-plan.png`, not `scan-part.png`.
+   furniture: look for it on the plan, and choose it with `--part`. The numbers always come from `scan-plan.png`, not `scan-part.png`. The plan's `--turn` is kept.
 2. **Ask for one tape measurement**, the longest wall that is easy to reach, and pass it as `--tape-width` (left to right on the
    plan) or `--tape-depth`. Scans are often off by a percent or two, which is a few centimetres on a sofa wall. The tape corrects all sizes.
    If tape and scan differ by more than 15%, it stops: probably two different things were measured.
