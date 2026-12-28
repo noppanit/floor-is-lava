@@ -30,7 +30,9 @@ class SmallRoom(unittest.TestCase):
                 "cameras": [{"name": "one", "from": [0.4, 0.2, 1.2], "to": [0.8, 1.2, 0.5], "lens": 24}]}
         (self.dir / "room.json").write_text(json.dumps(room))
         done = subprocess.run([sys.executable, str(ROOT / "scripts/lava.py"), step, str(self.dir / "room.json"), *extra], capture_output=True, text=True)
-        return done.returncode, done.stdout + done.stderr
+        log = self.dir / f"out/{step}.log"
+        tail = "\n".join(log.read_text(errors="replace").splitlines()[-25:]) if done.returncode and log.exists() else ""
+        return done.returncode, done.stdout + done.stderr + tail
 
     def test_1_a_floating_model_is_caught(self):
         code, said = self.lava("models", model="floating.py")

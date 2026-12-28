@@ -16,6 +16,7 @@ import functools
 import http.server
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -95,7 +96,7 @@ def main():
     lines = log.read_text(errors="replace").splitlines()
     print(*(l[6:] for l in lines if l.startswith("LAVA: ")), sep="\n")
     if code:
-        wrong = [l for l in lines if "Error" in l and not l.startswith("LAVA: ")][-3:]
+        wrong = [l for l in lines if re.match(r"(\w+\.)*\w*(Error|Exception)\b", l)][-2:]      # Python's own last word, not the many warnings
         print("FAILED:", *(wrong or lines[-3:]), f"Full log: {log}", sep="\n")
         raise SystemExit(1)
 
