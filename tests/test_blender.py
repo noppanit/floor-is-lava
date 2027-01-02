@@ -54,7 +54,7 @@ class SmallRoom(unittest.TestCase):
         code, said = self.lava("walk", "--samples", "1")
         self.assertEqual(code, 0, said)
         site = self.dir / "out/walk"
-        self.assertEqual(len(list(site.glob("part-*.jpg"))), 7)       # floor, ceiling, four walls and the stool
+        self.assertEqual([len(list(site.glob(f"part-*-{end}"))) for end in ("colour.jpg", "light.webp")], [7, 7])       # floor, ceiling, four walls and the stool
         self.assertTrue((site / "index.html").exists())
         shutil.copy(site / "room.glb", self.dir / "ready.glb")        # any 3D file will do: this one is a 1.84 m wide room
         code, said = self.lava("models", model="ready.glb", size=[0.92, 0.92, 0.95], at=[0.8, 0.8])

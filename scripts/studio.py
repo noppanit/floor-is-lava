@@ -21,6 +21,8 @@ import fit
 import kit
 
 WALL = 0.12
+SHELL = 6       # the first parts are the floor, the ceiling and four walls
+DARKEST = 0.02      # no surface is blacker, and light over colour needs something to divide by
 
 
 def say(*words):
@@ -296,7 +298,7 @@ def pictures(data, path, out, args):
     if not shots:
         raise SystemExit("There is no such camera" if args.only else "The room file has no cameras")
     set_up(args.samples or (32 if preview else 256))
-    width = args.width or (480 if preview else 1600)
+    width = args.width or (480 if preview else 2400)
     height = width * 3 // 4
     note = out / "stills.json"
     done = json.loads(note.read_text()) if note.exists() else {}
@@ -307,12 +309,15 @@ def pictures(data, path, out, args):
         return
     exposure = expose(data, out)
     look(bpy.context.scene, exposure)
+    if not preview:       # finished pictures: less noise for the denoiser to smear, and a narrower blur between pixels
+        bpy.context.scene.cycles.adaptive_threshold, bpy.context.scene.cycles.filter_width = 0.008, 1.0
     files, clock = [], time.monotonic()
     for shot in todo:
         camera(shot)
         files.append(out / (f"part-{shot['name']}.png" if preview else f"{shot['name']}.png"))
         shoot(files[-1], width, height)
         if not preview:
+            crisp(files[-1])
             done[shot["name"]] = stamp
             note.write_text(json.dumps(done, indent=1))
     if preview:
@@ -333,33 +338,86 @@ def pictures(data, path, out, args):
     say(f"{len(todo)} picture{'s' if len(todo) > 1 else ''} in {time.monotonic() - clock:.0f} s, exposure {exposure}:", out / "preview.png" if preview else out)
 
 
-def denoise(image, path, exposure):
-    """Clean a baked picture and give it the film curve, so the page shows it as it is."""
+def crisp(path, amount=0.6, most=0.05):
+    """The light sharpening every camera gives its pictures, in place. `most` keeps dark rings away from bulbs and windows."""
+    image = bpy.data.images.load(str(path), check_existing=False)
+    data = pixels(image).copy()
+    soft = np.pad(data[..., :3], ((2, 2), (2, 2), (0, 0)), mode="edge")
+    for axis in (0, 1):
+        soft = sum(w * np.roll(soft, k, axis) for k, w in ((-2, 0.06), (-1, 0.24), (0, 0.4), (1, 0.24), (2, 0.06)))
+    data[..., :3] = np.clip(data[..., :3] + np.clip(amount * (data[..., :3] - soft[2:-2, 2:-2]), -most, most), 0, 1)
+    image.pixels.foreach_set(data.ravel())
+    image.update()
+    image.filepath_raw, image.file_format = str(path), "PNG"
+    image.save()
+    bpy.data.images.remove(image)
+
+
+def clean(light, folder):
+    """Without the speckle of too few rays. Only ever given light: a denoiser takes wood grain and weave for noise."""
     scene, post = bpy.context.scene, bpy.data.scenes.new("Post")
-    look(post, exposure)
+    image = bpy.data.images.new("Noisy", light.shape[1], light.shape[0], float_buffer=True)
+    image.pixels.foreach_set(np.dstack([light, np.ones(light.shape[:2], np.float32)]).astype(np.float32).ravel())
+    image.update()
     post.render.engine, post.cycles.samples, post.cycles.device = "CYCLES", 1, "CPU"       # nothing here may need a graphics card:
     post.render.compositor_device = post.render.compositor_denoise_device = "CPU"      # servers have none
-    post.render.resolution_x, post.render.resolution_y = image.size
-    post.render.image_settings.file_format, post.render.image_settings.quality = "JPEG", 90
-    post.render.filepath, post.render.use_stamp = str(path), False
+    post.render.resolution_x, post.render.resolution_y, post.render.resolution_percentage = *image.size, 100
+    post.render.image_settings.file_format, post.render.image_settings.color_depth = "OPEN_EXR", "32"
+    post.render.filepath, post.render.use_stamp = str(folder / "clean.exr"), False
     post.camera = scene.camera
     t = bpy.data.node_groups.new("Clean", "CompositorNodeTree")
     t.interface.new_socket(name="Image", in_out="OUTPUT", socket_type="NodeSocketColor")
-    source, clean, end = t.nodes.new("CompositorNodeImage"), t.nodes.new("CompositorNodeDenoise"), t.nodes.new("NodeGroupOutput")
+    source, smooth, end = t.nodes.new("CompositorNodeImage"), t.nodes.new("CompositorNodeDenoise"), t.nodes.new("NodeGroupOutput")
     source.image = image
-    t.links.new(source.outputs["Image"], clean.inputs["Image"])
-    t.links.new(clean.outputs["Image"], end.inputs["Image"])
+    t.links.new(source.outputs["Image"], smooth.inputs["Image"])
+    t.links.new(smooth.outputs["Image"], end.inputs["Image"])
     post.compositing_node_group = t
     try:
         bpy.context.window.scene = post
         bpy.ops.render.render(write_still=True)
+        done = bpy.data.images.load(post.render.filepath, check_existing=False)
+        out = pixels(done)[..., :3].copy()
+        bpy.data.images.remove(done)
+        return out
     finally:
         bpy.context.window.scene = scene
         bpy.data.scenes.remove(post)
         bpy.data.node_groups.remove(t)
+        bpy.data.images.remove(image)
+        (folder / "clean.exr").unlink(missing_ok=True)
 
 
-def joined(name, obs):
+def bake(ob, size, samples, kind, parts=frozenset()):
+    image = bpy.data.images.new("Bake", size, size, float_buffer=True)
+    nodes = []
+    for mat in {m.name: m for m in ob.data.materials}.values():
+        node = mat.node_tree.nodes.new("ShaderNodeTexImage")
+        node.image, mat.node_tree.nodes.active = image, node
+        nodes.append((mat, node))
+    bpy.ops.object.select_all(action="DESELECT")
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    bpy.context.scene.cycles.samples = samples
+    bpy.ops.object.bake(type=kind, pass_filter=set(parts), use_clear=True)
+    for mat, node in nodes:
+        mat.node_tree.nodes.remove(node)
+    data = pixels(image)[..., :3].copy()
+    bpy.data.images.remove(image)
+    return np.nan_to_num(np.maximum(data, 0), posinf=0)
+
+
+def save(rgb, path, form, quality):
+    image = bpy.data.images.new(path.stem, rgb.shape[1], rgb.shape[0])
+    image.colorspace_settings.name = "Non-Color"       # the numbers are ready as they are
+    image.pixels.foreach_set(np.dstack([np.clip(rgb, 0, 1), np.ones(rgb.shape[:2], np.float32)]).astype(np.float32).ravel())
+    image.update()
+    image.file_format = form
+    image.save(filepath=str(path), quality=quality)
+    bpy.data.images.remove(image)
+
+
+def joined(name, obs, room=None):
+    """One object with one flat layout. Faces that nobody inside `room` can see get no space in it, which leaves more for the others."""
     bpy.ops.object.select_all(action="DESELECT")
     for ob in obs:
         ob.select_set(True)
@@ -372,8 +430,15 @@ def joined(name, obs):
     while ob.data.uv_layers:
         ob.data.uv_layers.remove(ob.data.uv_layers[0])
     ob.data.uv_layers.new(name="Bake")
+    seen = [True] * len(ob.data.polygons)
+    if room:
+        middles = [ob.matrix_world @ f.center for f in ob.data.polygons]
+        seen = [not (c.z < -0.045 or c.z > room[2] + 0.045 or min(c.x, c.y) < 0.005 - WALL or c.x > room[0] + WALL - 0.005 or c.y > room[1] + WALL - 0.005) for c in middles]
+    ob.data.polygons.foreach_set("select", seen)
+    for loop in ob.data.uv_layers["Bake"].uv:
+        loop.vector = (-9, -9)
+    bpy.context.scene.tool_settings.mesh_select_mode = (False, False, True)
     bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.004)
     bpy.ops.object.mode_set(mode="OBJECT")
     return ob
@@ -382,36 +447,39 @@ def joined(name, obs):
 def walk(data, path, out, args, parts):
     site = out / "walk"
     site.mkdir(exist_ok=True)
-    for old in site.glob("part-*.jpg"):
+    for old in site.glob("part-*.*"):
         old.unlink()
-    set_up(args.samples or 128)
+    samples = args.samples or 128
+    set_up(samples)
     exposure = expose(data, out)
     scene, clock = bpy.context.scene, time.monotonic()
     for mat in bpy.data.materials:       # metal is all reflection, so without glossy light it would bake black
         for node in mat.node_tree.nodes if mat.node_tree else []:
             if node.type == "BSDF_PRINCIPLED":
                 node.inputs["Metallic"].default_value = 0
+        if mat.name.startswith("Paint"):       # its relief is finer than a pixel here and would bake as speckle
+            for node in mat.node_tree.nodes:
+                if node.type == "BUMP":
+                    node.inputs["Strength"].default_value = 0
     b = scene.render.bake
-    b.use_pass_glossy, b.margin = False, 8       # a baked shine would stay put while you walk past it
-    obs = [joined(f"part-{i}", [o for o in some if o.type == "MESH"]) for i, (_, some) in enumerate(parts)]       # plain names: ids may hold anything
-    for ob in obs:
-        area = sum(f.area for f in ob.data.polygons)
+    b.margin = 8
+    room, obs, ranges = data["room"]["size"], [], []
+    for i, (name, some) in enumerate(parts):       # plain names: ids may hold anything
+        obs.append(joined(f"part-{i}", [o for o in some if o.type == "MESH"], room if i < SHELL else None))
+    for i, ob in enumerate(obs):
+        area = sum(f.area for f in ob.data.polygons if f.select)
         size = 2048 if area > 12 else 1024 if area > 1 else 512
-        image = bpy.data.images.new(ob.name, size, size, float_buffer=True)
-        nodes = []
-        for mat in ob.data.materials:
-            node = mat.node_tree.nodes.new("ShaderNodeTexImage")
-            node.image = image
-            mat.node_tree.nodes.active = node
-            nodes.append((mat, node))
-        bpy.ops.object.select_all(action="DESELECT")
-        ob.select_set(True)
-        bpy.context.view_layer.objects.active = ob
-        bpy.ops.object.bake(type="COMBINED", use_clear=True)
-        for mat, node in nodes:
-            mat.node_tree.nodes.remove(node)
-        denoise(image, site / f"{ob.name}.jpg", exposure)
-        bpy.data.images.remove(image)
+        fine = size if 0 < i < SHELL else min(4096, 2 ** math.ceil(math.log2(max(256, math.sqrt(area / 0.6) / 0.002))))       # 2 mm a pixel; painted walls have nothing so small
+        b.use_pass_glossy = False       # a baked shine would stay put while you walk past it
+        light = bake(ob, size, samples, "COMBINED", {"DIRECT", "INDIRECT", "DIFFUSE", "TRANSMISSION", "EMIT"})
+        # Colour and light apart: only the light is noisy, and only the colour has fine detail. The page multiplies them again.
+        light = clean(light / np.maximum(bake(ob, size, 8, "DIFFUSE", {"COLOR"}), DARKEST), site)
+        most = np.maximum(light, 0).max(axis=2)
+        peak = float(np.percentile(most[most > 0], 99.95)) if (most > 0).any() else 1.0
+        save(np.maximum(light, 0) ** 0.25 / peak ** 0.25, site / f"{ob.name}-light.webp", "WEBP", 100)       # the fourth root keeps dark corners free of bands
+        ranges.append(round(peak, 5))
+        colour = np.maximum(bake(ob, fine, 8, "DIFFUSE", {"COLOR"}), DARKEST)
+        save(np.where(colour <= 0.0031308, colour * 12.92, 1.055 * colour ** (1 / 2.4) - 0.055), site / f"{ob.name}-colour.jpg", "JPEG", 92)
     for ob in obs:      # only now: until the last bake every surface still lights the others
         mat = bpy.data.materials.new(ob.name)
         ob.data.materials.clear()
@@ -426,7 +494,8 @@ def walk(data, path, out, args, parts):
     blocks = [[*p["at"], *p["size"][:2], p.get("turn", 0)] for p in data.get("pieces", [])
               if p["size"][2] > fit.FLAT and low[p["id"]] < 1.9 and p.get("on") != "wall"]
     start = data["cameras"][0]
-    (site / "room.json").write_text(json.dumps({"size": data["room"]["size"], "blocks": blocks, "from": start["from"], "to": start["to"]}))
+    (site / "room.json").write_text(json.dumps({"size": data["room"]["size"], "blocks": blocks, "from": start["from"], "to": start["to"],
+                                                "exposure": exposure, "light": ranges}))
     shutil.copy(HERE / "viewer" / "index.html", site / "index.html")
     size = sum(f.stat().st_size for f in site.iterdir()) / 1e6
     say(f"{len(obs)} parts baked in {time.monotonic() - clock:.0f} s, {size:.1f} MB. Show it with: lava.py view {path.name}")

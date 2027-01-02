@@ -113,7 +113,7 @@ def material(kind, colour, roughness, **more):
     return mat
 
 
-def textured(mat, colour, scale, stretch=(1, 1, 1), contrast=0.35, bump=0.0, detail=6, kind="ShaderNodeTexNoise"):
+def textured(mat, colour, scale, stretch=(1, 1, 1), contrast=0.35, bump=0.0, detail=6, kind="ShaderNodeTexNoise", fine=0.5):
     """Vary colour, roughness and height together, in metres, so that scale is right whatever the object's size."""
     t = mat.node_tree
     if any(n.name == "Pattern" for n in t.nodes):
@@ -125,7 +125,7 @@ def textured(mat, colour, scale, stretch=(1, 1, 1), contrast=0.35, bump=0.0, det
     pattern.name = "Pattern"
     pattern.inputs["Scale"].default_value = scale
     if "Detail" in pattern.inputs:
-        pattern.inputs["Detail"].default_value = detail
+        pattern.inputs["Detail"].default_value, pattern.inputs["Roughness"].default_value = detail, fine      # `fine`: how strong the smallest marks are
     ramp, base = t.nodes.new("ShaderNodeValToRGB"), rgb(colour)
     ramp.color_ramp.elements[0].position, ramp.color_ramp.elements[1].position = 0.3, 0.7
     ramp.color_ramp.elements[0].color = (*(v * (1 - contrast) for v in base[:3]), 1)
@@ -145,7 +145,7 @@ def textured(mat, colour, scale, stretch=(1, 1, 1), contrast=0.35, bump=0.0, det
 
 def wood(colour="#7a4e2c", along="x", roughness=0.42):
     stretch = {"x": (0.06, 1, 1), "y": (1, 0.06, 1), "z": (1, 1, 0.06)}[along]
-    return textured(material("Wood " + along, colour, roughness), colour, 38, stretch, 0.42, 0.0004)
+    return textured(material("Wood " + along, colour, roughness), colour, 38, stretch, 0.42, 0.0004, detail=9, fine=0.68)       # pores as well as broad streaks, or close up it looks smeared
 
 
 def fabric(colour="#8c7a66", weave=0.0022):

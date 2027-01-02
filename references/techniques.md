@@ -5,14 +5,15 @@ A toolbox, not a checklist. Use one when it fixes a fault you can point at.
 **Already on by default:** path-traced global illumination with bounced light and colour bleeding; a physical sky with a separate
 sun; area-soft shadows; bevelled edges; colour, roughness and bump that vary together in real units; energy-conserving Principled
 materials with sheen on fabric; AgX film curve; automatic exposure; level camera with lens shift; adaptive sampling and denoising;
-baked light with a live camera in the browser.
+colour and light baked apart, so that grain and weave stay sharp; a picture that
+sharpens when you stand still; light sharpening of finished pictures.
 
 ## Light
 - Daylight first. Use the real direction the windows face and the season's sun height; a low sun (15 to 30 degrees) shapes a room best.
 - Lamps: 2700 K for living spaces, 3000 K for kitchens. A bulb needs a shade or a size; bare points give hard, false shadows.
 - Night needs its own render. Darkening a daytime picture does not work, because the shadows come from the wrong place.
 - To switch lights in a baked room, bake each source alone, add them up in the browser, and only then apply the film curve.
-  Store the square root of the light, or dark corners show bands.
+  Store the fourth root of the light, or dark corners show bands.
 
 ## Materials
 - Match the real sample: colour in daylight, then roughness, then pattern size in millimetres.
@@ -27,6 +28,8 @@ baked light with a live camera in the browser.
 
 ## Camera
 - Eye height 1.2 to 1.5 m, 24 to 35 mm. Stand back rather than going wider. Depth of field only on details.
+- A detail picture needs its own camera: 60 to 90 mm, close enough that the subject fills half the frame, lit from one side.
+  Judge sharpness on a piece cut out at full size. A picture made smaller always looks sharp.
 - Compare with a real architectural photograph at the same size on the screen, not from memory.
 
 ## In the browser

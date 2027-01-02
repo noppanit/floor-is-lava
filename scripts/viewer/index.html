@@ -5,22 +5,29 @@
 <style>html,body{margin:0;height:100%;overflow:hidden;background:#1a1816;font:15px system-ui;color:#fff}canvas{display:block;touch-action:none;outline-offset:-3px}
 p{position:fixed;left:16px;bottom:12px;margin:0;padding:8px 12px;border-radius:8px;background:#000a}</style>
 <p id="help" role="status">Loading…</p>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/","sconce":"https://cdn.jsdelivr.net/gh/noppanit/sconce.js@v0.1.1/src/index.js"}}</script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { createStill } from 'sconce';
+// three.js has AgX without the contrast that Blender gives it. This power brings the two within 3 steps of 255, as measured on 1,000 colours.
+const CURVE = 'color = agxDefaultContrastApprox( color );', film = THREE.ShaderChunk.tonemapping_pars_fragment; if (!film.includes(CURVE)) console.warn('three.js changed its AgX: colours will be a little pale');
+THREE.ShaderChunk.tonemapping_pars_fragment = film.replace(CURVE, CURVE + ' color = pow( max( color, 0. ), vec3( 1.11 ) );');
 const help = document.querySelector('#help'), BODY = .25;
 try {
   const room = await (await fetch('room.json')).json(), [w, d] = room.size;
   const renderer = new THREE.WebGLRenderer({ antialias: true }), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, .05, 100);
-  scene.background = new THREE.Color('#dfe9f2'); renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); document.body.prepend(renderer.domElement);
+  renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 2 ** room.exposure;
+  renderer.setClearColor('#dfe9f2'); renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); document.body.prepend(renderer.domElement);
   const canvas = renderer.domElement; canvas.tabIndex = 0; canvas.setAttribute('aria-label', 'The room. Drag to look, arrow keys or W A S D to walk.');
   const { scene: model } = await new GLTFLoader().loadAsync('room.glb'), textures = new THREE.TextureLoader(), waits = [];
   model.traverse(o => {
     if (!o.isMesh) return;
-    // The pictures already hold the light and the film curve, so they are shown as they are.
-    waits.push(textures.loadAsync(`${o.name}.jpg`).then(map => {
-      map.colorSpace = THREE.SRGBColorSpace; map.flipY = false; map.anisotropy = renderer.capabilities.getMaxAnisotropy(); o.material = new THREE.MeshBasicMaterial({ map, toneMapped: false });
+    // Each part has a fine picture of its colour and a smooth one of its light, stored as its fourth root.
+    waits.push(Promise.all(['colour.jpg', 'light.webp'].map(end => textures.loadAsync(`${o.name}-${end}`))).then(([map, lightMap]) => {
+      for (const t of [map, lightMap]) { t.flipY = false; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); } map.colorSpace = THREE.SRGBColorSpace;
+      o.material = new THREE.MeshBasicMaterial({ map, lightMap, lightMapIntensity: room.light[o.name.split('-')[1]] });
+      o.material.onBeforeCompile = shader => { shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  vec3 root = texture2D( lightMap, vLightMapUv ).rgb; diffuseColor.rgb *= root * root * root * root * lightMapIntensity;').replace('#ifdef USE_LIGHTMAP', '#if 0'); };
     }));
   });
   await Promise.all(waits); scene.add(model);
@@ -38,7 +45,7 @@ try {
   canvas.addEventListener('pointermove', e => { if (!e.buttons) return; yaw += e.movementX * .004; pitch = Math.max(-1.2, Math.min(1.2, pitch + e.movementY * .004)); wake(); });
   addEventListener('resize', size);
   function size() { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); wake(); }
-  let last = 0, asked = false;
+  const still = createStill({ renderer, scene }); let last = 0, asked = false;
   function wake() { if (!asked) { asked = true; requestAnimationFrame(draw); } }       // draws only when something changes
   function draw(now) {
     asked = false; const dt = Math.min((now - last) / 1000, .05); last = now;
@@ -47,7 +54,7 @@ try {
       const n = Math.hypot(ax, ay) || 1, s = 1.4 * dt / n, nx = x + (ax * Math.cos(yaw) - ay * Math.sin(yaw)) * s, ny = y + (ax * Math.sin(yaw) + ay * Math.cos(yaw)) * s;
       if (free(nx, y)) x = nx; if (free(x, ny)) y = ny; wake();
     }
-    camera.position.set(x, 1.6, -y); camera.rotation.set(pitch, yaw, 0, 'YXZ'); renderer.render(scene, camera);
+    camera.position.set(x, 1.6, -y); camera.rotation.set(pitch, yaw, 0, 'YXZ'); still.draw(camera, () => renderer.render(scene, camera), keys.size > 0); if (!still.done) wake();       // at rest the picture sharpens for half a second
   }
   size(); help.textContent = 'Drag to look. Arrow keys or W A S D to walk.'; window.room = { free, get at() { return [x, y]; }, calls: () => renderer.info.render };
 } catch (e) { help.textContent = `The room could not be shown: ${e.message}`; throw e; }

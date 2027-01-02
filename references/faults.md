@@ -19,7 +19,10 @@ Find the biggest fault first. Fix one cause at a time, except in a list from the
 | Specks in dark corners | Too few rays, or tiny bright lights | More samples, larger lamps, clamp indirect light |
 | Light under the walls | No thickness at the joint | Let the floor and ceiling reach under and over the walls |
 | Black or flickering patches where parts meet | Two surfaces in exactly the same place | Make one part a few millimetres smaller |
-| Dark rings round flames or bulbs | Sharpening after the render | Turn sharpening off |
+| Dark rings round flames or bulbs | Too much sharpening after the render | Lower `most` in `crisp`, which limits it |
+| A close-up looks soft though it has many pixels | Light from everywhere, so every step is equally bright | Let light come from one side, such as the window with the lamps off. Then bevel the edges, go closer, and check at full size |
+| Texture looks smeared in the walk | Colour and light baked into one picture, then denoised | Bake them apart and denoise only the light, as `walk` does |
+| Steps of a moulding melt together in the walk | The denoiser works across them | Smooth only along its length, and give each step its own rows of pixels |
 | Cushions like bricks | Flat tops, straight seams | Give them a crown, softer corners and a small gap between them |
 | Sterile showroom | Nothing is used | Two or three quiet, plausible things. Lived in is not cluttered |
 

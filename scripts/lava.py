@@ -138,7 +138,7 @@ def main():
     parser.add_argument("--turn", type=int, default=None, help="for scan: 90, 180 or 270 to choose which wall is north")
     parser.add_argument("--only", help="one camera (stills) or one piece (models)")
     parser.add_argument("--samples", type=int, help="light rays per pixel; default 32 for a preview, 256 for stills, 128 for walk")
-    parser.add_argument("--width", type=int, help="picture width; default 480 for a preview, 1600 for stills")
+    parser.add_argument("--width", type=int, help="picture width; default 480 for a preview, 2400 for stills")
     parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args()
     if args.step == "new":
